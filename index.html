@@ -135,6 +135,9 @@ body{overflow-x:clip}
 .pill.ok{background:var(--ok-soft);color:var(--ok)}
 .pill.warn{background:var(--warn-soft);color:var(--warn)}
 .tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--surface);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px))}
+.tabs{z-index:40;-webkit-transform:translate3d(0,0,0);transform:translate3d(0,0,0);will-change:transform}
+.tabs::after{content:'';position:absolute;left:0;right:0;top:100%;height:120px;background:var(--surface)}
+html{overscroll-behavior-y:none}
 .tabs button{flex:1;min-height:52px;border:0;background:transparent;border-radius:999px;color:var(--muted);font-weight:500;font-size:.9375rem}
 .tabs button[aria-current="page"]{background:var(--accent);color:var(--accent-ink);font-weight:500}
 .ch{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
