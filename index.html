@@ -417,7 +417,7 @@ function offCount(st,ym){return S.off.filter(function(o){return o.staffId===st.i
 /* Allowance for a month = base - days taken over last month's allowance (auto, from carryFrom) + manual adjustment. Never below 0. */
 function allowInfo(st,ym){
   var cfg=C(), p=S.pay[ym+'_'+st.id]||{}, adj=+p.allowAdj||0, carry=0, prev=prevYm(ym);
-  if(prev>=cfg.carryFrom){var pi=allowInfo(st,prev);carry=-Math.max(0,offCount(st,prev)-pi.eff)}
+  /* หยุดเกินสิทธิ์ = หักเงิน ไม่ยกไปลดสิทธิ์เดือนถัดไปแล้ว */
   return {base:cfg.allowance,carry:carry,adj:adj,eff:Math.max(0,cfg.allowance+carry+adj)};
 }
 
@@ -427,14 +427,14 @@ function calc(st,ym){
   var p=S.pay[ym+'_'+st.id]||{};
   var coverDates=S.off.filter(function(o){return o.status==='approved'&&o.date.indexOf(ym)===0&&coverIds(o).indexOf(st.id)>=0}).map(function(o){return o.date}).sort();
   var coverAmt=coverDates.length*cfg.otRate;
-  var ai=allowInfo(st,ym), extraDays=Math.max(0,ai.eff-off), extra=extraDays*cfg.extraRate;
+  var ai=allowInfo(st,ym), extraDays=Math.max(0,ai.eff-off), extra=extraDays*cfg.extraRate, overDays=Math.max(0,off-ai.eff), overRate=(cfg.overRate==null||cfg.overRate==='')?cfg.extraRate:+cfg.overRate, overAmt=overDays*overRate;
   var ot=+p.ot||0, mistakes=+p.mistakes||0, items=p.items||[];
   var mAmt=mistakes*cfg.mistakeRate, iAmt=items.reduce(function(a,i){return a+(+i.amount||0)},0);
   var advs=S.adv.filter(function(a){return a.staffId===st.id&&a.status==='approved'&&a.ym===ym}).sort(function(a,b){return a.date<b.date?-1:1}).map(function(a){return {date:a.date,amount:+a.amount||0}});
   var advAmt=advs.reduce(function(x,a){return x+a.amount},0);
   var base=+st.base||0;
-  return {adv:advs,advAmt:advAmt,coverDates:coverDates,coverDays:coverDates.length,coverRate:cfg.otRate,coverAmt:coverAmt,off:off,extraDays:extraDays,extra:extra,rate:cfg.extraRate,mlog:(p.mlog||[]),mrate:cfg.mistakeRate,allowance:ai.eff,ai:ai,ot:ot,mistakes:mistakes,mAmt:mAmt,items:items,iAmt:iAmt,base:base,
-    net:base+extra+ot+coverAmt-mAmt-iAmt-advAmt,published:!!p.published,slip:p.slip||null};
+  return {adv:advs,advAmt:advAmt,coverDates:coverDates,coverDays:coverDates.length,coverRate:cfg.otRate,coverAmt:coverAmt,off:off,overDays:overDays,overRate:overRate,overAmt:overAmt,extraDays:extraDays,extra:extra,rate:cfg.extraRate,mlog:(p.mlog||[]),mrate:cfg.mistakeRate,allowance:ai.eff,ai:ai,ot:ot,mistakes:mistakes,mAmt:mAmt,items:items,iAmt:iAmt,base:base,
+    net:base+extra+ot+coverAmt-mAmt-iAmt-advAmt-overAmt,published:!!p.published,slip:p.slip||null};
 }
 
 function mouInfo(st,ym){
@@ -619,7 +619,7 @@ function vCal(st){
   }
   h+='</div><div class="legend"><span><i style="border:2px solid var(--brand2)"></i>วันนี้</span><span><i style="background:var(--accent);border-color:var(--accent)"></i>วันที่เลือก</span><span><i style="background:var(--off)"></i>หยุด</span><span><i style="background:var(--warn-soft)"></i>รออนุมัติ</span><span><i style="background:var(--ok-soft)"></i>OT (ทำแทน)</span><span><i class="tk"></i>เต็ม (มีคนหยุดแล้ว)</span><span><i class="bk"></i>ห้ามหยุด</span><span><i class="hp"></i>โยกไปช่วยสาขาอื่น</span></div>';
   var c=calc(st,S.ym);
-  h+='<div class="card"><div class="row" style="justify-content:space-between"><span>หยุดแล้วเดือนนี้</span><b>'+c.off+' / '+c.allowance+' วัน</b></div>'+((c.ai.carry+c.ai.adj)<0?'<div class="note">สิทธิ์เดือนนี้เหลือ '+c.ai.eff+' วัน เพราะหยุดเกินสิทธิ์ก่อนหน้า</div>':'')+'<div class="row" style="justify-content:space-between"><span>OT ทำแทนเดือนนี้</span><b>'+c.coverDays+' วัน · ฿'+fmt(c.coverAmt)+'</b></div></div>';
+  h+='<div class="card"><div class="row" style="justify-content:space-between"><span>หยุดแล้วเดือนนี้</span><b>'+c.off+' / '+c.allowance+' วัน</b></div>'+((c.ai.carry+c.ai.adj)<0?'<div class="note">สิทธิ์เดือนนี้เหลือ '+c.ai.eff+' วัน เพราะหยุดเกินสิทธิ์ก่อนหน้า</div>':'')+(c.overAmt?'<div class="note">หยุดเกินสิทธิ์ '+c.overDays+' วัน หักเงิน ฿'+fmt(c.overAmt)+' (ตามกติกาเงินเดือน)</div>':'')+'<div class="row" style="justify-content:space-between"><span>OT ทำแทนเดือนนี้</span><b>'+c.coverDays+' วัน · ฿'+fmt(c.coverAmt)+'</b></div></div>';
   if(S.sel&&S.sel.indexOf(S.ym)===0){
     var ds2=S.sel, mine2=offOf(st.id,ds2), mo2=mate&&offOf(mate.id,ds2), past=ds2<today, body='';
     body+='<b>'+esc(dateLong(ds2))+'</b>';
@@ -649,7 +649,7 @@ function offBox(sl){
   if(!sl.offDates||sl.allowance==null)return '';
   var n=sl.offDates.length, left=sl.allowance-n, h='<div><h4>วันหยุดเดือนนี้</h4><dl class="lines"><div><dt>สิทธิ์วันหยุด'+(sl.carry?' (เดือนก่อนหยุดเกิน '+(-sl.carry)+' วัน)':'')+'</dt><dd>'+sl.allowance+' วัน</dd></div><div><dt>ใช้ไปแล้ว</dt><dd>'+n+' วัน</dd></div><div><dt>'+(left>=0?'คงเหลือ':'หยุดเกินสิทธิ์')+'</dt><dd>'+Math.abs(left)+' วัน</dd></div></dl>';
   h+=n?'<div class="note" style="margin-top:6px">วันที่หยุด: '+sl.offDates.map(dateShort).join(', ')+'</div>':'<div class="note" style="margin-top:6px">ไม่ได้หยุดเดือนนี้</div>';
-  if(left<0)h+='<div class="note">หยุดเกิน '+(-left)+' วัน จะหักจากสิทธิ์วันหยุดเดือนถัดไป (ไม่หักเงิน)</div>';
+  if(left<0)h+='<div class="note">หยุดเกิน '+(-left)+' วัน '+(sl.overAmt?'หักเงิน ฿'+fmt(sl.overAmt):'จะหักจากสิทธิ์วันหยุดเดือนถัดไป (ไม่หักเงิน)')+'</div>';
   return h+'</div>';
 }
 
@@ -659,6 +659,7 @@ function slipHtml(st,sl,ym){
   if(sl.coverAmt)rows+='<div><dt>OT ทำแทน '+sl.coverDates.length+' วัน ('+sl.coverDates.map(dateShort).join(', ')+') × '+fmt(sl.coverRate)+'</dt><dd>'+fmt(sl.coverAmt)+'</dd></div>';
   if(sl.ot)rows+='<div><dt>OT เพิ่มเติม</dt><dd>'+fmt(sl.ot)+'</dd></div>';
   var ded='';
+  if(sl.overAmt)ded+='<div class="neg"><dt>หยุดเกินสิทธิ์ ('+sl.overDays+' วัน × '+fmt(sl.overRate)+')</dt><dd>−'+fmt(sl.overAmt)+'</dd></div>';
   if(sl.mistakes)ded+='<div class="neg"><dt>ออเดอร์ผิด ('+sl.mistakes+' × '+fmt(sl.mrate)+')</dt><dd>−'+fmt(sl.mAmt)+'</dd></div>';
   (sl.adv||[]).forEach(function(a){ded+='<div class="neg"><dt>เบิกล่วงหน้า ('+esc(dateShort(a.date))+')</dt><dd>−'+fmt(a.amount)+'</dd></div>'});
   (sl.items||[]).forEach(function(i){ded+='<div class="neg"><dt>'+esc(i.label)+'</dt><dd>−'+fmt(i.amount)+'</dd></div>'});
@@ -1058,7 +1059,7 @@ function vPay(){
   [sel].forEach(function(st){
     var c=calc(st,S.ym), id=esc(st.id);
     var items=c.items.map(function(it,i){return '<div class="item"><span>'+esc(it.label)+' · −'+fmt(it.amount)+'</span><button class="btn alt sm" data-act="rmitem" data-id="'+id+'" data-i="'+i+'" aria-label="ลบรายการ">ลบ</button></div>'}).join('');
-    var ai=c.ai, aiTxt='สิทธิ์เดือนนี้ <b>'+ai.eff+' วัน</b>'+(ai.carry?' <span class="sub">(เดือนก่อนหยุดเกิน '+(-ai.carry)+')</span>':'');
+    var ai=c.ai, aiTxt='สิทธิ์เดือนนี้ <b>'+ai.eff+' วัน</b>'+(ai.carry?' <span class="sub">(เดือนก่อนหยุดเกิน '+(-ai.carry)+')</span>':'')+(c.overAmt?' · <b style="color:var(--danger,#b3261e)">หยุดเกิน '+c.overDays+' วัน หักเงิน ฿'+fmt(c.overAmt)+'</b>':'');
     h+='<section class="card"><div class="ch"><div><div class="nm">'+esc(st.name)+'</div><div class="sub">'+esc(st.branch)+' · เงินเดือน ฿'+fmt(c.base)+'</div></div>'+(c.published?'<span class="pill ok">อนุมัติแล้ว</span>':'<span class="pill">ยังไม่อนุมัติ</span>')+'</div>'
       +'<div class="netbox"><span>ยอดสุทธิ</span><b>฿'+fmt(c.net)+'</b></div>'
       +bankBox(st,c.net)
@@ -1109,12 +1110,13 @@ function vSet(){
    +'<section class="card"><h3>กติกาเงินเดือน</h3><div class="two">'
     +'<div class="fld"><label for="c-al">สิทธิ์วันหยุดต่อเดือน (วัน)</label><input id="c-al" type="number" inputmode="numeric" min="0" value="'+c.allowance+'" data-chg="cfg" data-f="allowance"></div>'
     +'<div class="fld"><label for="c-ex">ค่าวันหยุดที่ไม่ได้ใช้ (บาท/วัน)</label><input id="c-ex" type="number" inputmode="numeric" min="0" value="'+c.extraRate+'" data-chg="cfg" data-f="extraRate"></div>'
+    +'<div class="fld"><label for="c-ov">หักวันหยุดเกินสิทธิ์ (บาท/วัน)</label><input id="c-ov" type="number" inputmode="numeric" min="0" value="'+((c.overRate==null||c.overRate==='')?c.extraRate:c.overRate)+'" data-chg="cfg" data-f="overRate"></div>'
     +'<div class="fld"><label for="c-ot">OT ทำแทน (บาท/วันที่ทำแทน)</label><input id="c-ot" type="number" inputmode="numeric" min="0" value="'+c.otRate+'" data-chg="cfg" data-f="otRate"></div>'
     +'<div class="fld"><label for="c-mi">หักออเดอร์ผิด (บาท/ครั้ง)</label><input id="c-mi" type="number" inputmode="numeric" min="0" value="'+c.mistakeRate+'" data-chg="cfg" data-f="mistakeRate"></div>'
     +'<div class="fld"><label for="c-af">เบิกล่วงหน้าได้ตั้งแต่วันที่</label><input id="c-af" type="number" inputmode="numeric" min="1" max="31" value="'+c.advFrom+'" data-chg="cfg" data-f="advFrom"></div>'
     +'<div class="fld"><label for="c-am">เบิกล่วงหน้าสูงสุดต่อเดือน (บาท)</label><input id="c-am" type="number" inputmode="numeric" min="0" value="'+c.advMax+'" data-chg="cfg" data-f="advMax"></div>'
     +'</div>'
-    +'<div class="note">ค่าวันพิเศษ = (สิทธิ์วันหยุด − วันที่หยุดจริง) × อัตรา ถ้าหยุดครบสิทธิ์จะไม่มี<br>ถ้าหยุดเกินสิทธิ์ ระบบลดสิทธิ์เดือนถัดไปให้เอง (เริ่มนับจากกันยายน 2569) และปรับเองรายเดือนได้ที่หน้าเงินเดือน</div></section>';
+    +'<div class="note">ค่าวันพิเศษ = (สิทธิ์วันหยุด − วันที่หยุดจริง) × อัตรา ถ้าหยุดครบสิทธิ์จะไม่มี<br>ถ้าหยุดเกินสิทธิ์ ระบบหักเงินตามอัตรา "หักวันหยุดเกินสิทธิ์" (ไม่ลดสิทธิ์เดือนถัดไปแล้ว) ปรับสิทธิ์เองรายเดือนได้ที่หน้าเงินเดือน</div></section>';
   h+=blockCard();
   var plan=c.mouPlan||{}, pk=Object.keys(plan).sort();
   h+='<section class="card"><h3>แผนหักค่า MOU ต่อเดือน</h3><div class="two">'+(pk.length?pk.map(function(k){var p=k.split('-');return '<div class="fld"><label for="pl-'+k+'">'+esc(TH_M[+p[1]-1]+' '+(+p[0]+543))+' (บาท)</label><input id="pl-'+k+'" type="number" inputmode="numeric" min="0" value="'+(+plan[k]||0)+'" data-chg="plan" data-f="'+k+'"></div>'}).join(''):'<div class="note">ยังไม่มีแผน</div>')+'</div><div class="note">แต่ละเดือนระบบจะเสนอยอดหักตามแผนนี้ ไม่เกินยอดคงเหลือ แล้วคุณกดอนุมัติที่หน้าเงินเดือน</div></section>';
@@ -1363,7 +1365,7 @@ document.addEventListener('click',function(e){
     case 'rmitem':{var s6=staffById(d.id),c6=calc(s6,S.ym);patchPay(S.ym,d.id,{items:c6.items.filter(function(_,i){return i!==Number(d.i)})});break}
     case 'publish':{
       var s7=staffById(d.id), c7=calc(s7,S.ym), m7=mouInfo(s7,S.ym);
-      patchPay(S.ym,d.id,{published:true,slip:{allowance:c7.allowance,carry:c7.ai.carry,adj:c7.ai.adj,offDates:S.off.filter(function(o){return o.staffId===d.id&&o.status==='approved'&&o.date.indexOf(S.ym)===0}).map(function(o){return o.date}).sort(),base:c7.base,extraDays:c7.extraDays,rate:c7.rate,extra:c7.extra,ot:c7.ot,coverDates:c7.coverDates,coverRate:c7.coverRate,coverAmt:c7.coverAmt,mouTotal:m7?m7.total:0,mouLeft:m7?m7.left:0,mistakes:c7.mistakes,mrate:c7.mrate,mAmt:c7.mAmt,items:c7.items,adv:c7.adv,advAmt:c7.advAmt,loans:S.loans.filter(function(l){return l.staffId===d.id}).map(function(l){var li=loanInfo(l,S.ym);return {label:l.label,left:li.left,total:li.total}}).filter(function(x){return x.total>0}),net:c7.net,at:Date.now()}}).then(function(){toast('อนุมัติสลิปให้'+s7.name+'แล้ว')});break}
+      patchPay(S.ym,d.id,{published:true,slip:{allowance:c7.allowance,carry:c7.ai.carry,adj:c7.ai.adj,offDates:S.off.filter(function(o){return o.staffId===d.id&&o.status==='approved'&&o.date.indexOf(S.ym)===0}).map(function(o){return o.date}).sort(),base:c7.base,extraDays:c7.extraDays,rate:c7.rate,extra:c7.extra,overDays:c7.overDays,overRate:c7.overRate,overAmt:c7.overAmt,ot:c7.ot,coverDates:c7.coverDates,coverRate:c7.coverRate,coverAmt:c7.coverAmt,mouTotal:m7?m7.total:0,mouLeft:m7?m7.left:0,mistakes:c7.mistakes,mrate:c7.mrate,mAmt:c7.mAmt,items:c7.items,adv:c7.adv,advAmt:c7.advAmt,loans:S.loans.filter(function(l){return l.staffId===d.id}).map(function(l){var li=loanInfo(l,S.ym);return {label:l.label,left:li.left,total:li.total}}).filter(function(x){return x.total>0}),net:c7.net,at:Date.now()}}).then(function(){toast('อนุมัติสลิปให้'+s7.name+'แล้ว')});break}
     case 'unpublish':{patchPay(S.ym,d.id,{published:false,slip:null});break}
     case 'addstaff':{
       var nm=document.getElementById('n-name').value.trim(), pin=document.getElementById('n-pin').value.trim(), base=Number(document.getElementById('n-base').value), phn=document.getElementById('n-phone').value.replace(/\D/g,'');
