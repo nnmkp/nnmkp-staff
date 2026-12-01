@@ -1067,6 +1067,7 @@ function vPay(){
       +'<div><dt>วันหยุดไม่เต็มสิทธิ์ '+c.extraDays+' วัน × '+fmt(c.rate)+'</dt><dd>+'+fmt(c.extra)+'</dd></div>'
       +'<div><dt>OT ทำแทน '+c.coverDays+' วัน × '+fmt(c.coverRate)+'</dt><dd>+'+fmt(c.coverAmt)+'</dd></div>'
       +'<div><dt>OT เพิ่มเติม</dt><dd>+'+fmt(c.ot)+'</dd></div>'
+      +(c.overAmt?'<div class="neg"><dt>หยุดเกินสิทธิ์ '+c.overDays+' วัน × '+fmt(c.overRate)+'</dt><dd>−'+fmt(c.overAmt)+'</dd></div>':'')
       +'<div class="neg"><dt>ออเดอร์ผิด '+c.mistakes+' ครั้ง</dt><dd>−'+fmt(c.mAmt)+'</dd></div>'
       +'<div class="neg"><dt>เบิกล่วงหน้า</dt><dd>−'+fmt(c.advAmt)+'</dd></div>'
       +'<div class="neg"><dt>รายการหัก</dt><dd>−'+fmt(c.iAmt)+'</dd></div></dl>'
